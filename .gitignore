@@ -1,0 +1,22 @@
+# Dependencies
+/vendor/
+/node_modules/
+
+# Build output
+/build/
+/dist/
+
+# Tool caches and local overrides
+.phpunit.result.cache
+.phpcs.cache
+/phpcs.xml
+/phpstan.neon
+/phpunit.xml
+/docker-compose.override.yml
+.env
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
