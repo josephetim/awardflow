@@ -1,0 +1,70 @@
+# Local development only. Passwords are not secret, and ports only listen on this machine.
+#
+#   docker compose run --rm cli composer install
+#   docker compose up -d                        start the site on http://localhost:8080
+#   docker compose run --rm cli composer check  run every check
+#
+# Set PHP_VERSION, WP_VERSION or MYSQL_VERSION to try other versions.
+
+name: awardflow
+
+services:
+  db:
+    image: mysql:${MYSQL_VERSION:-8.4}
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: awardflow
+    volumes:
+      - db:/var/lib/mysql
+      - ./docker/mysql/create-test-database.sql:/docker-entrypoint-initdb.d/create-test-database.sql:ro
+    healthcheck:
+      # Over TCP, because the temporary server used during first start only has a socket.
+      test: mysqladmin ping -h 127.0.0.1 --protocol=tcp -uroot -proot
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 60s
+
+  wordpress:
+    image: wordpress:${WP_VERSION:-7.2}-php${PHP_VERSION:-8.3}-apache
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${AWARDFLOW_PORT:-8080}:80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: root
+      WORDPRESS_DB_PASSWORD: root
+      WORDPRESS_DB_NAME: awardflow
+      WORDPRESS_DEBUG: "1"
+    volumes:
+      - site:/var/www/html
+      - .:/var/www/html/wp-content/plugins/awardflow
+      - vendor:/var/www/html/wp-content/plugins/awardflow/vendor:ro
+
+  cli:
+    build:
+      context: docker/php
+      args:
+        PHP_VERSION: ${PHP_VERSION:-8.3}
+    image: awardflow-cli:php${PHP_VERSION:-8.3}
+    profiles: [tools]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      COMPOSER_ROOT_VERSION: dev-main
+      WP_CORE_DIR: /cache/wordpress
+      WP_TESTS_DB_HOST: db
+    volumes:
+      - .:/app
+      - vendor:/app/vendor
+      - cache:/cache
+
+volumes:
+  db:
+  site:
+  cache:
+  # A volume, because unpacking packages into a Windows or macOS folder is very slow.
+  vendor:
