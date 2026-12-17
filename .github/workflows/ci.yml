@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Coding standards and static analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+      - run: composer validate --strict
+      - run: composer install --no-interaction --no-progress
+      - run: composer lint
+      - run: composer stan
+
+  test:
+    name: PHP ${{ matrix.php }}, WordPress ${{ matrix.wordpress }}, MySQL ${{ matrix.mysql }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest, middle and newest, instead of every combination.
+        include:
+          - { php: "8.1", wordpress: "6.5", mysql: "8.0" }
+          - { php: "8.3", wordpress: "7.1", mysql: "8.4" }
+          - { php: "8.5", wordpress: "7.2", mysql: "8.4" }
+    services:
+      mysql:
+        image: mysql:${{ matrix.mysql }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: awardflow_tests
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --protocol=tcp -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - name: Select the WordPress version
+        run: composer update wp-phpunit/wp-phpunit --with "wp-phpunit/wp-phpunit:${{ matrix.wordpress }}.*" --no-interaction --no-progress
+      - run: composer test
+
+  package:
+    name: Build and activate the release zip
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: awardflow_tests
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --protocol=tcp -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli
+          coverage: none
+          tools: wp-cli
+      - run: composer build
+      - run: composer smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          name: awardflow
+          path: build/awardflow.zip
+          if-no-files-found: error
