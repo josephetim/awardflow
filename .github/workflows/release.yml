@@ -1,0 +1,30 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+      - name: Check that the tag matches the plugin version
+        run: |
+          version="$(sed -nE 's/^ \* Version: +//p' awardflow.php)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match plugin version $version."
+            exit 1
+          fi
+      - run: composer build
+      - name: Publish the GitHub release
+        run: gh release create "$GITHUB_REF_NAME" build/awardflow.zip --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
