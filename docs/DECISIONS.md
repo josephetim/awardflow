@@ -50,7 +50,7 @@ Each entry records the context, the decision, and what was rejected.
 
 **Rejected:** A three-letter abbreviation. It is shorter to type, but more likely to clash and below the linter's minimum. Changing a prefix after release means migrating stored data.
 
-**Consequence:** WordPress stores post types and post statuses in 20-character columns, which leaves 10 characters after the prefix. `awardflow_shortlisted` has 21, so that status is named `awardflow_shortlist`.
+**Consequence:** WordPress stores post types and post statuses in 20-character columns, which leaves 10 characters after the prefix. `awardflow_shortlisted` has 21, so that status is named `awardflow_shortlist`. All names are defined in the `PostType` and `EntryStatus` enums, and a unit test fails if one is too long.
 
 ## 7. Version checks before the autoloader
 
