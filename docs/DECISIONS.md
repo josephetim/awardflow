@@ -183,3 +183,55 @@ Each entry records the context, the decision, and what was rejected.
 **Context:** All the unit and integration tests passed while every admin page crashed: a class constant on `EntriesListTable` loaded the class before WordPress had loaded its parent, `WP_List_Table`. Tests load WordPress differently from a real request, so they couldn't see it.
 
 **Decision:** The smoke test now starts PHP's built-in web server on the freshly installed release zip. It sends a nomination through the form, logs in, and opens every AwardFlow admin screen. It fails on an HTTP error, on WordPress's "critical error" page, or on any PHP notice in the log. With the original bug put back, the smoke test fails.
+
+## 25. A category's judge pool is one meta row per judge
+
+**Decision:** The judges who can be assigned in a category are stored as repeated post meta, `awardflow_judge`, one row per user ID, rather than one serialised array.
+
+**Why:** "Which categories is this judge in?" is an exact match on `meta_key` and `meta_value`, not a `LIKE` search inside serialised arrays, and adding or removing one judge never rewrites the rest. Users who lose the judge role drop out of the pool when it's read, so the pool can't hand work to someone who can no longer score.
+
+## 26. Assignments are made with INSERT IGNORE
+
+**Decision:** The assignments table has a unique key on `(entry_id, judge_id)`, and `AssignmentRepository::create()` uses `INSERT IGNORE`, returning 0 when the pair exists.
+
+**Why:** Two managers, or a double-clicked button, can run auto-assignment at the same moment. The database refuses the duplicate, so the app doesn't need a lock, and running auto-assignment twice is safe by construction.
+
+## 27. Blind judging is enforced where judge data is built
+
+**Decision:** Everything a judge sees comes from `JudgingView`. With blind judging on, it reads only the entry ID, a neutral reference ("Entry 42") and the supporting statement. Nominee name, company, role and supporting URL aren't read at all, so a template can't print them by mistake. Nominee and nominator emails, and who nominated the entry, are never given to judges, blind or not.
+
+**Known limit:** The supporting statement is free text and may name the nominee. Managers should check statements during eligibility review. This is noted in the README.
+
+## 28. Criteria lock once scoring starts
+
+**Decision:** A category's criteria can be edited freely until any judge saves a score in it, even a draft. After that the criteria box is read-only.
+
+**Why:** Changing a maximum, a weight, or deleting a criterion would silently change the meaning of scores already given. Criteria are updated in place by ID, so edits made before scoring don't break anything.
+
+## 29. Only eligible and shortlisted entries are judged
+
+**Decision:** Assignments can only be made to entries that are Eligible or Shortlisted, and scores can only be written while the entry is still in one of those statuses and the category's judging window is open. Each check runs in `ScoringService` on every write, not just when the form is shown.
+
+## 30. A conflicted assignment is kept, not deleted
+
+**Decision:** When a judge declares a conflict, their draft scores are deleted and the assignment stays, with status `conflicted` and the reason. The reason is shown only to people who assign judges, in the entry's Judges section. The email to managers names the judge and the entry reference, not the nominee.
+
+**Why:** Keeping the row means auto-assignment never picks that judge for the entry again, and the conflict stays on record.
+
+## 31. Overdue means "work left within three days of the close"
+
+**Decision:** On the progress screen, a judge is overdue when judging closes within 3 days and they still have entries to score. Managers can send one reminder per judge per category per day. The limit reuses the nomination rate limiter.
+
+**Why:** A fixed rule is easy to explain to managers. The three-day window and the daily limit are constants that can become settings if programmes need different values.
+
+## 32. Scores are saved with ON DUPLICATE KEY UPDATE ... VALUES()
+
+**Decision:** Saving scores writes every criterion in one multi-row `INSERT ... ON DUPLICATE KEY UPDATE score = VALUES(score)`.
+
+**Why:** MySQL 8.0.20 deprecated `VALUES()` in favour of a row alias, but MariaDB, which the plugin supports, doesn't accept the alias. `VALUES()` works on both and still works on MySQL 8.4.
+
+## 33. A comment is stored with its score
+
+**Decision:** Saving a draft with a comment but no score for that criterion is refused with a message, rather than silently dropping the comment.
+
+**Why:** Scores are stored one row per criterion, and the row needs a score. Making the score column nullable for drafts would mean every results query has to tell "not scored" from "scored 0".
