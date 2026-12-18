@@ -2,7 +2,7 @@
 
 AwardFlow is a WordPress plugin that runs an industry awards programme end to end: nominations, eligibility review, judge assignment, blind scoring, results, and the shortlist and winners.
 
-> **Status: early development.** Nominations and judging work end to end: the public form, entry review and export, judge assignment (manual or balanced automatically), blind scoring, conflicts of interest, and progress tracking with reminders. Results come next. The plan is in [docs/SPEC.md](docs/SPEC.md).
+> **Status: early development.** Nominations, judging and results work end to end: the public form, entry review and export, judge assignment (manual or balanced automatically), blind scoring, conflicts of interest, progress tracking with reminders, ranked results, shortlisting, winners and CSV exports. The REST API comes next. The plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Requirements
 
@@ -39,6 +39,16 @@ Judges can save a draft, submit (which locks their scores), or declare a conflic
 
 **Awards → Judging** shows completion per category and per judge, flags judges with work left within three days of the close, and sends reminder emails, at most one a day per judge.
 
+## Results
+
+**Awards → Results** ranks each category's entries. A judge's weighted score is Σ(score ÷ maximum × weight) ÷ Σ(weight), out of 100, and an entry's score is the mean across its judges, shown with the number of judges and the spread (standard deviation). Only submitted scores count.
+
+- Entries with fewer submitted judges than the category's minimum are marked **Incomplete** and never ranked.
+- With **normalise scores** on, each judge's scores are compared with that judge's own average first, so harsh and lenient judges count equally. The raw score is shown alongside.
+- Equal scores are separated by the higher average on the highest-weighted criterion. If they're still equal, they share the rank and are flagged for a manager to decide.
+- **Shortlist top N** and **Mark winner** show what will change and ask for confirmation. Both are recorded in the audit log.
+- **Export results** and **Export all scores** download CSV files. The scores export streams every individual score with its comment, for audit.
+
 ### Hooks so far
 
 | Hook | Type | Use |
@@ -50,6 +60,7 @@ Judges can save a draft, submit (which locks their scores), or declare a conflic
 | `awardflow_conflict_declared` | action | A judge declared a conflict. Receives the assignment, entry and judge IDs. |
 | `awardflow_assignment_reopened` | action | A manager reopened submitted scores. Receives the assignment, entry and judge IDs. |
 | `awardflow_judges_per_entry` | filter | Judges auto-assignment gives each entry. Receives the category setting and the category ID. |
+| `awardflow_results_tiebreak` | filter | Order results with equal scores. Receives the default callable and the category ID; return a callable that compares two `EntryResult` objects. |
 | `awardflow_nomination_fields` | filter | Change field labels and hints. |
 | `awardflow_nomination_validation_errors` | filter | Add your own validation rules. |
 | `awardflow_nomination_rate_limit` | filter | Valid nominations allowed per visitor per hour. Default 5. |
