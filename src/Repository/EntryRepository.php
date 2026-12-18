@@ -259,6 +259,36 @@ final class EntryRepository {
 	}
 
 	/**
+	 * IDs of a category's entries in the given statuses, lowest first. Served by the post_parent index.
+	 *
+	 * @param int                     $category_id Category post ID.
+	 * @param array<int, EntryStatus> $statuses    Statuses to include.
+	 * @return list<int>
+	 */
+	public function ids_in_category( int $category_id, array $statuses ): array {
+		if ( array() === $statuses ) {
+			return array();
+		}
+
+		$wpdb         = $this->wpdb;
+		$placeholders = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders holds %s only.
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT ID FROM %i WHERE post_parent = %d AND post_type = %s AND post_status IN ({$placeholders}) ORDER BY ID",
+				array_merge(
+					array( $wpdb->posts, $category_id, PostType::Entry->value ),
+					array_map( static fn ( EntryStatus $status ): string => $status->value, $statuses )
+				)
+			)
+		);
+		// phpcs:enable
+
+		return array_map( 'intval', $ids );
+	}
+
+	/**
 	 * Number of entries per status, optionally in one category.
 	 *
 	 * @param int $category_id Category post ID, or 0 for all.

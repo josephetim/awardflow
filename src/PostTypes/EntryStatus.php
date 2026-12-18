@@ -24,4 +24,11 @@ enum EntryStatus: string {
 	case Shortlist  = 'awardflow_shortlist';
 	case Winner     = 'awardflow_winner';
 	case Withdrawn  = 'awardflow_withdrawn';
+
+	/**
+	 * Whether judges may score an entry in this status: only once it is eligible, and until results are final.
+	 */
+	public function is_judgeable(): bool {
+		return self::Eligible === $this || self::Shortlist === $this;
+	}
 }
