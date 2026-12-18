@@ -40,6 +40,8 @@ wp config set WP_DEBUG true --raw --quiet
 wp config set WP_DEBUG_LOG "$site/debug.log" --quiet
 wp config set WP_DEBUG_DISPLAY false --raw --quiet
 wp config set DISABLE_WP_CRON true --raw --quiet
+# Application Passwords need HTTPS, except on a local site like this one.
+wp config set WP_ENVIRONMENT_TYPE local --quiet
 
 wp core install --quiet --skip-email \
 	--url="$url" --title=Smoke \
@@ -162,6 +164,19 @@ curl -s -D "$site/export-headers.txt" -o "$site/scores.csv" -b "$jar" "$url/wp-a
 grep -qi '^content-type: text/csv' "$site/export-headers.txt" || { echo "The scores export is not CSV." >&2; exit 1; }
 grep -q '"Smoke Nominee",[^,]*,Impact,8,10,' "$site/scores.csv" || { echo "The scores export is missing the submitted score:" >&2; head -n 3 "$site/scores.csv" >&2; exit 1; }
 echo "Success: The results screen loads, and the scores export streams CSV."
+
+# REST API: public categories, a refused visitor, and results with an Application Password.
+rest="$url/?rest_route=/awardflow/v1"
+status="$(curl -s -o "$site/categories.json" -w '%{http_code}' "$rest/categories")"
+[ "$status" = "200" ] && grep -q '"name":"Best Newcomer"' "$site/categories.json" ||
+	{ echo "GET /categories failed (HTTP $status):" >&2; head -c 300 "$site/categories.json" >&2; exit 1; }
+status="$(curl -s -o /dev/null -w '%{http_code}' "$rest/entries")"
+[ "$status" = "401" ] || { echo "GET /entries without logging in answered HTTP $status, not 401." >&2; exit 1; }
+app_password="$(wp user application-password create admin smoke --porcelain)"
+status="$(curl -s -o "$site/results.json" -w '%{http_code}' -u "admin:$app_password" "$rest/results/$category")"
+[ "$status" = "200" ] && grep -q '"nominee_name":"Smoke Nominee"' "$site/results.json" ||
+	{ echo "GET /results failed (HTTP $status):" >&2; head -c 300 "$site/results.json" >&2; exit 1; }
+echo "Success: The REST API serves public categories, refuses visitors, and accepts an Application Password."
 
 kill "$server"
 server=""
