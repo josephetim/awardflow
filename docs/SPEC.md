@@ -143,8 +143,8 @@ Created with `dbDelta()`. Full details are in `docs/DATA-MODEL.md`. The schema v
 
 ### 6.1 Nominations (front end)
 
-- Shortcode `[awardflow_nomination_form]`, with optional attribute `category="slug"` to pre-select or lock the category.
-- Server-side protections: nonce, honeypot field, rate limit (5 submissions per hashed IP per hour, using transients; filterable), max lengths, word-count limit, email validation, URL validation, and **the nomination window checked on the server** (hiding the form is not enough).
+- Shortcode `[awardflow_nomination_form]`, with optional attributes `category="slug"` to pre-select a category and `lock="no"` to still let the visitor choose another (the form is locked to the category by default).
+- Server-side protections: nonce, honeypot field, rate limit (5 valid submissions per hashed IP per hour, using transients; filterable; mistakes don't count), max lengths, word-count limit, email validation, URL validation, and **the nomination window checked on the server** (hiding the form is not enough).
 - **Duplicate detection:** the same nominee email in the same category in the same cycle gives a friendly error that names the category. Other nominators' details are never revealed.
 - Self-nomination is blocked unless the category allows it (nominee email = nominator email).
 - On error, the form keeps the user's input and shows accessible errors: an error summary at the top, linked to fields, with `aria-describedby` and `aria-invalid`. Meets WCAG 2.2 AA.

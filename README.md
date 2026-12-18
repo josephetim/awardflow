@@ -2,7 +2,7 @@
 
 AwardFlow is a WordPress plugin that runs an industry awards programme end to end: nominations, eligibility review, judge assignment, blind scoring, results, and the shortlist and winners.
 
-> **Status: early development.** The data model is in place: award categories, entries, roles and the database tables. The nomination form, judging and results come next. The plan is in [docs/SPEC.md](docs/SPEC.md).
+> **Status: early development.** Nominations work end to end: the public form, confirmation emails, and an admin screen to review entries, change their status and export them. Judging and results come next. The plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Requirements
 
@@ -11,6 +11,31 @@ AwardFlow is a WordPress plugin that runs an industry awards programme end to en
 - MySQL 8.0 or later, or MariaDB 10.6 or later
 
 CI tests three combinations on MySQL: the oldest supported, the newest, and one in between. MariaDB is not tested yet.
+
+## Nomination form
+
+Add the shortcode to any page:
+
+```
+[awardflow_nomination_form]
+[awardflow_nomination_form category="best-newcomer"]
+[awardflow_nomination_form category="best-newcomer" lock="no"]
+```
+
+The form only offers categories whose nomination window is open, and the server checks the window again on every submission. To change the markup, copy `templates/nomination-form.php` to `your-theme/awardflow/nomination-form.php`.
+
+### Hooks so far
+
+| Hook | Type | Use |
+|---|---|---|
+| `awardflow_nomination_created` | action | A nomination was stored. Receives the entry and category IDs. |
+| `awardflow_entry_status_changed` | action | An entry moved to a new status. Receives the entry ID and the new and old statuses. |
+| `awardflow_nomination_fields` | filter | Change field labels and hints. |
+| `awardflow_nomination_validation_errors` | filter | Add your own validation rules. |
+| `awardflow_nomination_rate_limit` | filter | Valid nominations allowed per visitor per hour. Default 5. |
+| `awardflow_email_template` | filter | Change an email's subject or body, or return `false` to cancel it. |
+| `awardflow_template` | filter | Use a different template file. |
+| `awardflow_client_ip` | filter | Supply the visitor's real address when the site is behind a trusted proxy. |
 
 ## Run it locally
 

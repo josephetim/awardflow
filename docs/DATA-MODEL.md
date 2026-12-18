@@ -98,6 +98,7 @@ One nomination. Never public: WordPress won't serve it on the front end, in sear
 - **Stage:** `post_status`, one of `awardflow_submitted`, `awardflow_eligible`, `awardflow_ineligible`, `awardflow_shortlist`, `awardflow_winner` and `awardflow_withdrawn`. WordPress stores statuses in 20 characters, and a unit test checks every name fits.
 - **Supporting statement:** `post_content`.
 - **Personal details:** the `awardflow_entries` table, not post meta. See decision 11.
+- **Status reason:** post meta `awardflow_status_reason`, set when an entry is marked ineligible and cleared when it moves on. Status changes follow a fixed list of allowed moves. See decision 21.
 
 ## Custom tables
 
