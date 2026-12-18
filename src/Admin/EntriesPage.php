@@ -14,8 +14,10 @@ use AwardFlow\Capabilities;
 use AwardFlow\Domain\EntryStatusTransitions;
 use AwardFlow\PostTypes\EntryStatus;
 use AwardFlow\PostTypes\PostType;
+use AwardFlow\Repository\AssignmentRepository;
 use AwardFlow\Repository\AuditRepository;
 use AwardFlow\Repository\EntryRepository;
+use AwardFlow\Service\AssignmentService;
 use AwardFlow\Service\EntryStatusService;
 use AwardFlow\Service\NominationFields;
 use WP_Error;
@@ -46,16 +48,22 @@ final class EntriesPage {
 	/**
 	 * Sets the dependencies.
 	 *
-	 * @param EntryRepository    $entries Entry storage.
-	 * @param AuditRepository    $audit   Audit log storage.
-	 * @param EntryStatusService $status  Status changes.
-	 * @param AuditLogger        $logger  Audit log.
+	 * @param EntryRepository           $entries Entry storage.
+	 * @param AuditRepository           $audit   Audit log storage.
+	 * @param EntryStatusService        $status  Status changes.
+	 * @param AuditLogger               $logger  Audit log.
+	 * @param EntryJudgesPanel|null     $judges      Judges section of the entry screen.
+	 * @param AssignmentService|null    $assigner    Assignments, for the bulk action.
+	 * @param AssignmentRepository|null $assignments Assignment storage, for the list's Judges column.
 	 */
 	public function __construct(
 		private readonly EntryRepository $entries,
 		private readonly AuditRepository $audit,
 		private readonly EntryStatusService $status,
 		private readonly AuditLogger $logger,
+		private readonly ?EntryJudgesPanel $judges = null,
+		private readonly ?AssignmentService $assigner = null,
+		private readonly ?AssignmentRepository $assignments = null,
 	) {}
 
 	/**
@@ -104,7 +112,7 @@ final class EntriesPage {
 			$action = sanitize_key( wp_unslash( $_POST['action2'] ) );
 		}
 
-		if ( ! in_array( $action, array( 'awardflow_eligible', 'awardflow_ineligible', 'awardflow_export' ), true ) ) {
+		if ( ! in_array( $action, array( 'awardflow_eligible', 'awardflow_ineligible', 'awardflow_export', 'awardflow_assign' ), true ) ) {
 			return;
 		}
 
@@ -118,10 +126,10 @@ final class EntriesPage {
 			$this->send_export( array_values( $ids ) );
 		}
 
-		$result   = $this->bulk_change( $action, array_values( $ids ), $reason );
+		$result   = 'awardflow_assign' === $action ? $this->bulk_assign( array_values( $ids ) ) : $this->bulk_change( $action, array_values( $ids ), $reason );
 		$redirect = add_query_arg(
 			array(
-				self::NOTICE_ARG     => 'bulk',
+				self::NOTICE_ARG     => 'awardflow_assign' === $action ? 'bulk_assign' : 'bulk',
 				'awardflow_done'     => $result['done'],
 				'awardflow_failed'   => $result['failed'],
 				'awardflow_bulk_err' => $result['error'],
@@ -172,6 +180,48 @@ final class EntriesPage {
 			if ( '' === $result['error'] ) {
 				$result['error'] = (string) $changed->get_error_code();
 			}
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Auto-assigns judges to the selected entries, category by category.
+	 *
+	 * @param array<int, int> $ids Entry IDs.
+	 * @return array{done: int, failed: int, error: string} Done is the number of assignments made, failed the number of entries still short of judges.
+	 */
+	public function bulk_assign( array $ids ): array {
+		$result = array(
+			'done'   => 0,
+			'failed' => 0,
+			'error'  => '',
+		);
+
+		if ( array() === $ids || null === $this->assigner ) {
+			$result['error'] = 'awardflow_nothing_selected';
+			return $result;
+		}
+
+		$by_category = array();
+		foreach ( $ids as $id ) {
+			$category = (int) wp_get_post_parent_id( $id );
+			if ( $category > 0 && PostType::Entry->value === get_post_type( $id ) ) {
+				$by_category[ $category ][] = $id;
+			}
+		}
+
+		foreach ( $by_category as $category => $entry_ids ) {
+			$assigned = $this->assigner->auto_assign( $category, $entry_ids );
+
+			if ( is_wp_error( $assigned ) ) {
+				$result['failed'] += count( $entry_ids );
+				$result['error']   = '' === $result['error'] ? (string) $assigned->get_error_code() : $result['error'];
+				continue;
+			}
+
+			$result['done']   += $assigned['assigned'];
+			$result['failed'] += count( $assigned['short'] );
 		}
 
 		return $result;
@@ -326,7 +376,7 @@ final class EntriesPage {
 		require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 
 		$filters = self::filters( wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filters.
-		$table   = new EntriesListTable( $this->entries, $filters, $this->url() );
+		$table   = new EntriesListTable( $this->entries, $filters, $this->url(), $this->assignments );
 		$table->prepare_items();
 
 		$categories = get_posts(
@@ -464,6 +514,8 @@ final class EntriesPage {
 			</form>
 		<?php endif; ?>
 
+		<?php $this->judges?->render( $entry_id ); ?>
+
 		<h2><?php esc_html_e( 'History', 'awardflow' ); ?></h2>
 		<?php AuditLogPage::render_records( $history, false ); ?>
 		<?php
@@ -500,6 +552,21 @@ final class EntriesPage {
 			return;
 		}
 
+		if ( 'bulk_assign' === $notice ) {
+			$done   = isset( $_GET['awardflow_done'] ) ? absint( $_GET['awardflow_done'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
+			$failed = isset( $_GET['awardflow_failed'] ) ? absint( $_GET['awardflow_failed'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
+			$error  = isset( $_GET['awardflow_bulk_err'] ) ? sanitize_key( wp_unslash( $_GET['awardflow_bulk_err'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
+
+			/* translators: %d: number of assignments. */
+			self::notice( '' === $error && 0 === $failed ? 'success' : 'warning', sprintf( _n( '%d assignment made.', '%d assignments made.', $done, 'awardflow' ), $done ) . ( '' !== $error ? ' ' . self::error_message( $error ) : '' ) . ( $failed > 0 && '' === $error ? ' ' . sprintf( /* translators: %d: number of entries. */ _n( '%d entry still needs judges: add more judges to its category.', '%d entries still need judges: add more judges to their categories.', $failed, 'awardflow' ), $failed ) : '' ) );
+			return;
+		}
+
+		if ( 'judges_updated' === $notice ) {
+			self::notice( 'success', __( 'Judges updated.', 'awardflow' ) );
+			return;
+		}
+
 		if ( 'status_changed' === $notice ) {
 			self::notice( 'success', __( 'Status changed.', 'awardflow' ) );
 			return;
@@ -519,6 +586,13 @@ final class EntriesPage {
 			'awardflow_reason_too_long'    => __( 'The reason is too long.', 'awardflow' ),
 			'awardflow_invalid_transition' => __( 'That status change is not allowed from the entry\'s current status.', 'awardflow' ),
 			'awardflow_nothing_selected'   => __( 'Select at least one entry.', 'awardflow' ),
+			'awardflow_already_assigned'   => __( 'That judge is already assigned to this entry.', 'awardflow' ),
+			'awardflow_not_a_judge'        => __( 'That user cannot judge entries.', 'awardflow' ),
+			'awardflow_not_in_judging'     => __( 'Only eligible or shortlisted entries can be judged. Mark the entry eligible first.', 'awardflow' ),
+			'awardflow_scores_locked'      => __( 'This judge has submitted scores. Reopen them instead of removing the judge.', 'awardflow' ),
+			'awardflow_not_submitted'      => __( 'Only submitted scores can be reopened.', 'awardflow' ),
+			'awardflow_assignment_not_found' => __( 'Assignment not found.', 'awardflow' ),
+			'awardflow_empty_pool'         => __( 'Choose the judges for the category first, in its Judges box.', 'awardflow' ),
 			'awardflow_forbidden'          => __( 'You are not allowed to change entry statuses.', 'awardflow' ),
 			'awardflow_entry_not_found'    => __( 'Entry not found.', 'awardflow' ),
 			'awardflow_expired'            => __( 'The form expired. Try again.', 'awardflow' ),
