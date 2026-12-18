@@ -176,10 +176,12 @@ Created with `dbDelta()`. Full details are in `docs/DATA-MODEL.md`. The schema v
   - Entry score = mean of the judges' weighted scores, reported with the number of judges and the standard deviation.
   - **Optional normalisation (per category setting):** converts each judge's scores to z-scores within the category before averaging, so a harsh judge and a lenient judge count equally.
   - **Tie-break:** by default, the higher score on the highest-weighted criterion, then flag for a manager decision. Filterable via `awardflow_results_tiebreak`.
+  - Normalised scores are reported on the category's 0 to 100 scale (overall mean + mean z × overall standard deviation), next to the raw score.
+  - Entries tied after the tie-break share a rank and are flagged. "Shortlist top N" refuses to run when a tie straddles the cut-off.
   - An entry with fewer than the configured minimum of submitted judges is marked **"incomplete"**, never ranked silently.
 - The results screen shows a ranked table per category. "Shortlist top N" sets the `awardflow_shortlist` status, with confirmation and an audit entry. Winner marking works the same way.
 - Results are cached (object cache, falling back to a transient) and invalidated whenever a score is submitted or reopened in that category.
-- **CSV export** (`awardflow_export_results`): results per category, plus a full scores export for audit. Output is streamed so large exports don't exhaust memory, and protected against CSV formula injection (cells starting with `=`, `+`, `-` or `@` are prefixed).
+- **CSV export** (`awardflow_export_results`): results per category, plus a full scores export for audit. Output is streamed so large exports don't exhaust memory, and protected against CSV formula injection (cells starting with `=`, `+`, `-`, `@`, a tab or a carriage return are prefixed with an apostrophe).
 
 ### 6.5 Privacy (UK GDPR)
 

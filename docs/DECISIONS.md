@@ -235,3 +235,37 @@ Each entry records the context, the decision, and what was rejected.
 **Decision:** Saving a draft with a comment but no score for that criterion is refused with a message, rather than silently dropping the comment.
 
 **Why:** Scores are stored one row per criterion, and the row needs a score. Making the score column nullable for drafts would mean every results query has to tell "not scored" from "scored 0".
+
+## 34. Normalised scores are shown on the 0 to 100 scale
+
+**Context:** With normalisation on, each judge's weighted scores become z-scores across the entries that judge scored, and an entry's z-scores are averaged. A mean z-score such as 0.84 means nothing to an awards manager.
+
+**Decision:** The mean z-score is put back on the category's scale: the overall mean of all weighted scores plus z × their overall standard deviation. The ranking is the same as ranking by z, and the number reads like a score. The raw score is shown next to it. A judge who scored only one entry, or gave every entry the same score, contributes z = 0, because their scores say nothing about relative merit.
+
+**Trade-off:** A normalised score can, rarely, fall just outside 0 to 100. It isn't clamped, because clamping could create false ties.
+
+## 35. Results are cached and cleared by events
+
+**Decision:** A category's results are cached in a transient for up to a day. WordPress stores transients in the object cache when the site has one, and in the options table otherwise, so this covers both setups with one code path. The cache is cleared when scores are submitted or reopened, when an entry's status changes, and when the category is saved, for example to change the minimum judges or turn on normalisation.
+
+**Why not a version counter:** Clearing on events keeps the cache key simple. Every change that can affect results already fires one of these hooks, and the tests check each one.
+
+## 36. Ties share a rank and are flagged, never broken silently
+
+**Decision:** Entries with equal scores go to the tie-break: by default, the higher mean on the highest-weighted criterion, replaceable through `awardflow_results_tiebreak`. If that can't separate them, they share the rank (1, 1, 3), both are flagged "needs a decision", and "Shortlist top N" refuses to run when such a tie straddles the cut-off. The manager resolves it by changing statuses by hand.
+
+**Why:** Choosing between tied entries is a judgement for people. Ordering them by ID, or by whichever came first, would look like a decision when it isn't.
+
+## 37. What counts towards results
+
+**Decision:** Only submitted assignments count. Drafts, conflicted assignments and reopened ones don't, until they're submitted again. Entries appear if they are Eligible, Shortlisted or Winners. An entry made ineligible or withdrawn after scoring drops out, though its scores stay in the audit export.
+
+## 38. Shortlisting and winners have a confirmation step
+
+**Decision:** "Shortlist top N" and "Mark winner" open a confirmation page that lists exactly what will change. Nothing changes until the manager confirms with a POST that has its own nonce. Both go through `EntryStatusService`, so each change is audited and fires `awardflow_entry_status_changed`. Shortlisting also writes one `results.shortlisted` record on the category.
+
+**Why a page, not a JavaScript prompt:** It works without JavaScript, screen readers announce it like any page, and it shows the list of entries rather than a yes or no question.
+
+## 39. Exports stream in batches
+
+**Decision:** The full scores export reads 500 rows at a time, ordered by score ID and starting after the last ID read (keyset pagination), and writes each row to `php://output` as it goes. Memory use stays flat however many scores there are, and every batch is as fast as the first. `OFFSET` would get slower with each page. Every cell goes through `CsvCell`, so text starting with `=`, `+`, `-`, `@`, a tab or a carriage return can't run as a spreadsheet formula.
