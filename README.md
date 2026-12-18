@@ -2,7 +2,7 @@
 
 AwardFlow is a WordPress plugin that runs an industry awards programme end to end: nominations, eligibility review, judge assignment, blind scoring, results, and the shortlist and winners.
 
-> **Status: early development.** The plugin installs and activates, but has no awards features yet. The plan is in [docs/SPEC.md](docs/SPEC.md).
+> **Status: early development.** The data model is in place: award categories, entries, roles and the database tables. The nomination form, judging and results come next. The plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Requirements
 
@@ -48,6 +48,7 @@ Run these with `docker compose run --rm cli composer <command>`:
 ## Documentation
 
 - [Product specification](docs/SPEC.md)
+- [Data model](docs/DATA-MODEL.md)
 - [Design decisions](docs/DECISIONS.md)
 
 ## Licence
