@@ -145,3 +145,41 @@ Each entry records the context, the decision, and what was rejected.
 **Context:** The specification asks for invalid dates to be shown as a notice, never failing silently.
 
 **Decision:** If any setting breaks a rule, none of the settings are saved. The form shows the submitted values again with every problem listed. Saving only the valid fields could leave a category with a schedule nobody intended.
+
+## 19. The nomination form posts back to its own page
+
+**Context:** After an error, the form must show the visitor's input again. Posting to `admin-post.php` would mean keeping that input, which is personal data, in a transient between two requests.
+
+**Decision:** The form posts to the page it's on, and the submission is handled on `template_redirect`, before any output. On error, the same request renders the form with the input and the errors, so nothing is stored. On success, the visitor is redirected (303) to the page with `?awardflow_nominated=1`, so refreshing doesn't send the nomination twice.
+
+**Also:** A filled-in honeypot redirects exactly like a success, so a bot learns nothing, but nothing is stored.
+
+## 20. Only valid submissions count towards the rate limit
+
+**Context:** The limit is 5 nominations per hour per hashed IP address. Testing the form over HTTP showed that, when every attempt counted, a visitor correcting a few mistakes was locked out for an hour.
+
+**Decision:** The limit is checked after the field rules and before the duplicate check. Mistakes never count. Valid submissions and duplicate attempts do, so the limit still slows down anyone probing whether a person has been nominated.
+
+**Trade-off:** A flood of invalid submissions is not limited. They store nothing and cost a few validation checks each.
+
+## 21. One status service, with a fixed list of allowed moves
+
+**Decision:** Every status change goes through `EntryStatusService`, which checks the capability, the allowed moves in `EntryStatusTransitions`, and the reason, then writes the audit log and fires `awardflow_entry_status_changed`. For example, an entry can't jump from Submitted to Winner. Marking an entry ineligible always needs a reason.
+
+**Privacy:** The reason is free text, so it's kept on the entry (post meta `awardflow_status_reason`), and the audit log only records that there was one.
+
+## 22. Manager emails hold no personal details
+
+**Decision:** The nominator's confirmation repeats the names they typed, because it goes back to them. The manager notification only names the category and links to the entry in the admin. Emails get forwarded and stored outside the site, where the site's access controls and erasure tools can't reach them.
+
+## 23. The Awards menu belongs to the plugin
+
+**Decision:** AwardFlow adds its own top-level Awards menu, which needs `awardflow_review_entries`. Entries is its first screen, followed by Categories, Audit log and Settings. Categories were the top-level menu in Phase 1; they now sit under Awards.
+
+**Why:** The menu has to open on something every reviewer can see. Categories need `awardflow_manage_awards`, which reviewers may not have.
+
+## 24. The smoke test drives the site over HTTP
+
+**Context:** All the unit and integration tests passed while every admin page crashed: a class constant on `EntriesListTable` loaded the class before WordPress had loaded its parent, `WP_List_Table`. Tests load WordPress differently from a real request, so they couldn't see it.
+
+**Decision:** The smoke test now starts PHP's built-in web server on the freshly installed release zip. It sends a nomination through the form, logs in, and opens every AwardFlow admin screen. It fails on an HTTP error, on WordPress's "critical error" page, or on any PHP notice in the log. With the original bug put back, the smoke test fails.
