@@ -88,6 +88,8 @@ One award category, edited in the admin by awards managers. Its settings are pos
 | `awardflow_allow_self_nomination` | boolean | false | Allow nominating yourself |
 | `awardflow_normalise_scores` | boolean | false | Adjust for harsh and lenient judges |
 
+The category's **judge pool** is repeated post meta `awardflow_judge`, one row per judge user ID. See decision 25.
+
 A window with a missing start or end is closed. The settings box refuses to save settings that break a rule, such as judging opening before nominations close, and explains why.
 
 ### `awardflow_entry`

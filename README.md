@@ -2,7 +2,7 @@
 
 AwardFlow is a WordPress plugin that runs an industry awards programme end to end: nominations, eligibility review, judge assignment, blind scoring, results, and the shortlist and winners.
 
-> **Status: early development.** Nominations work end to end: the public form, confirmation emails, and an admin screen to review entries, change their status and export them. Judging and results come next. The plan is in [docs/SPEC.md](docs/SPEC.md).
+> **Status: early development.** Nominations and judging work end to end: the public form, entry review and export, judge assignment (manual or balanced automatically), blind scoring, conflicts of interest, and progress tracking with reminders. Results come next. The plan is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Requirements
 
@@ -24,12 +24,32 @@ Add the shortcode to any page:
 
 The form only offers categories whose nomination window is open, and the server checks the window again on every submission. To change the markup, copy `templates/nomination-form.php` to `your-theme/awardflow/nomination-form.php`.
 
+## Judging
+
+1. On each category, add **scoring criteria** and tick the **judges** who can be assigned. Users need the Awards Judge role.
+2. Mark entries eligible. Only eligible and shortlisted entries are judged.
+3. Assign judges on an entry's screen, or select entries and choose **Auto-assign judges**, or use **Awards → Judging** for a whole category. Auto-assignment gives each entry the category's number of judges, spreads the work evenly and skips judges with a conflict. Running it again only fills gaps.
+4. Judges score from **My judging** in the admin, or from a page with this shortcode:
+
+```
+[awardflow_judge_dashboard]
+```
+
+Judges can save a draft, submit (which locks their scores), or declare a conflict of interest. Only an awards manager can reopen submitted scores. With blind judging on, judges see only "Entry 42" and the supporting statement. Statements are free text, so check during eligibility review that they don't name the nominee.
+
+**Awards → Judging** shows completion per category and per judge, flags judges with work left within three days of the close, and sends reminder emails, at most one a day per judge.
+
 ### Hooks so far
 
 | Hook | Type | Use |
 |---|---|---|
 | `awardflow_nomination_created` | action | A nomination was stored. Receives the entry and category IDs. |
 | `awardflow_entry_status_changed` | action | An entry moved to a new status. Receives the entry ID and the new and old statuses. |
+| `awardflow_judge_assigned` | action | A judge was assigned. Receives the assignment, entry and judge IDs. |
+| `awardflow_scores_submitted` | action | A judge submitted scores. Receives the assignment, entry and category IDs. |
+| `awardflow_conflict_declared` | action | A judge declared a conflict. Receives the assignment, entry and judge IDs. |
+| `awardflow_assignment_reopened` | action | A manager reopened submitted scores. Receives the assignment, entry and judge IDs. |
+| `awardflow_judges_per_entry` | filter | Judges auto-assignment gives each entry. Receives the category setting and the category ID. |
 | `awardflow_nomination_fields` | filter | Change field labels and hints. |
 | `awardflow_nomination_validation_errors` | filter | Add your own validation rules. |
 | `awardflow_nomination_rate_limit` | filter | Valid nominations allowed per visitor per hour. Default 5. |

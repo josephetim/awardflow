@@ -162,11 +162,12 @@ Created with `dbDelta()`. Full details are in `docs/DATA-MODEL.md`. The schema v
 
 - **Assignment:** manual (per entry), bulk, or **auto-balance**. Auto-balance assigns `awardflow_judges_per_entry` judges to every eligible entry in a category, spreading the load evenly across that category's judge pool and skipping declared conflicts. It is idempotent: running it twice doesn't duplicate assignments.
 - **Judge dashboard:** shortcode `[awardflow_judge_dashboard]` (front end, for logged-in judges) plus a matching admin page. It lists only the judge's assignments, grouped by category, with progress ("7 of 12 scored") and deadlines.
-- **Blind judging:** when the category has blind judging on, judges never receive nominee name, company, email or nominator details. This is enforced **in the service and REST layers**, not just hidden in templates.
+- **Blind judging:** when the category has blind judging on, judges never receive nominee name, company, role, supporting URL, email or nominator details. This is enforced **in the service and REST layers**, not just hidden in templates. Emails and nominator details are never shown to judges, even without blind judging.
 - **Conflict of interest:** a judge can declare a conflict with a reason. The assignment becomes `conflicted`, scoring for it is blocked, managers are notified, and auto-balance can backfill another judge.
-- **Scoring:** one field per criterion, validated between 0 and `max_score`, with an optional comment. **Save draft** or **Submit**. Submitted scores are locked. Only a manager can reopen an assignment (status `reopened`, audit logged, judge notified).
+- **Criteria:** edited per category (name, guidance, weight 0.1 to 100, maximum score 1 to 100, at most 20). They lock once any judge has saved a score in the category.
+- **Scoring:** one field per criterion, validated as a whole number between 0 and `max_score`, with an optional comment of up to 2,000 characters. Only eligible and shortlisted entries can be assigned or scored. **Save draft** or **Submit**. Submitted scores are locked. Only a manager can reopen an assignment (status `reopened`, audit logged, judge notified).
 - The judging window is enforced on the server for every write path: form, REST and CLI.
-- **Manager progress view:** completion per category and per judge, a list of overdue judges, and a one-click reminder email (rate-limited).
+- **Manager progress view:** completion per category and per judge, a list of overdue judges (work left within 3 days of the close), and a one-click reminder email (at most one per judge per category per day).
 
 ### 6.4 Results
 
