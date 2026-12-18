@@ -44,6 +44,10 @@ use AwardFlow\Service\ProgressService;
 use AwardFlow\Service\RateLimiter;
 use AwardFlow\Service\ResultsService;
 use AwardFlow\Service\ScoringService;
+use AwardFlow\Rest\EntriesController;
+use AwardFlow\Rest\JudgingController;
+use AwardFlow\Rest\NominationsController;
+use AwardFlow\Rest\ResultsController;
 
 /**
  * Connects WordPress hooks to the classes that do the work.
@@ -207,6 +211,22 @@ final class Plugin {
 	}
 
 	/**
+	 * Registers the awardflow/v1 REST routes. Controllers are built only when a REST request needs them.
+	 */
+	public function register_rest_routes(): void {
+		global $wpdb;
+
+		$tables  = new Tables( $wpdb );
+		$entries = new EntryRepository( $wpdb, $tables );
+		$logger  = new AuditLogger( new AuditRepository( $wpdb, $tables ) );
+
+		( new NominationsController( self::nominations(), new CategorySettingsStore() ) )->register_routes();
+		( new EntriesController( $entries, new EntryStatusService( $logger ) ) )->register_routes();
+		( new JudgingController( self::assignments(), self::scoring(), self::judging_view() ) )->register_routes();
+		( new ResultsController( self::results(), $entries ) )->register_routes();
+	}
+
+	/**
 	 * Loads translations shipped in the plugin's languages folder.
 	 *
 	 * @return void
@@ -229,6 +249,7 @@ final class Plugin {
 
 		add_action( 'init', array( $this, 'load_textdomain' ) );
 		add_action( 'init', array( new Registrar(), 'register' ) );
+		add_action( 'rest_api_init', array( $this, 'register_rest_routes' ) );
 		add_action( 'plugins_loaded', array( $installer, 'maybe_upgrade' ) );
 		add_action( 'admin_notices', array( $installer, 'render_error_notice' ) );
 		add_filter( 'map_meta_cap', array( $capabilities, 'map_meta_cap' ), 10, 4 );
