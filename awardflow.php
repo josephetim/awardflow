@@ -44,5 +44,7 @@ require_once __DIR__ . '/src/Requirements.php';
 
 	require_once $autoloader;
 
+	register_activation_hook( AWARDFLOW_PLUGIN_FILE, array( 'AwardFlow\\Plugin', 'activate' ) );
+
 	AwardFlow\Plugin::boot( AWARDFLOW_PLUGIN_FILE );
 } )();

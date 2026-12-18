@@ -11,12 +11,11 @@ namespace AwardFlow\Tests\Integration;
 
 use AwardFlow\Plugin;
 use AwardFlow\Requirements;
-use WP_UnitTestCase;
 
 /**
  * Covers awardflow.php, AwardFlow\Plugin and the requirements notice.
  */
-final class PluginTest extends WP_UnitTestCase {
+final class PluginTest extends TestCase {
 
 	/**
 	 * Keeps the version in the plugin header and the constant the same.
