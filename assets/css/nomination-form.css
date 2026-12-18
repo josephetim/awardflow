@@ -1,0 +1,146 @@
+/*
+ * AwardFlow nomination form.
+ *
+ * Inherits the theme's fonts and colours where it can. Error and focus
+ * colours meet WCAG 2.2 AA contrast on a white background.
+ */
+
+.awardflow-nomination {
+	max-width: 40rem;
+}
+
+.awardflow-field {
+	margin: 0 0 1.5rem;
+}
+
+.awardflow-field__label {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 0.25rem;
+}
+
+.awardflow-field--checkbox {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 0.5rem;
+}
+
+.awardflow-field--checkbox .awardflow-field__error {
+	flex-basis: 100%;
+}
+
+.awardflow-field--checkbox .awardflow-field__label {
+	flex: 1;
+	font-weight: 400;
+}
+
+.awardflow-field--checkbox input {
+	width: 1.5rem;
+	height: 1.5rem;
+	margin: 0;
+}
+
+.awardflow-field__optional,
+.awardflow-field__hint {
+	font-weight: 400;
+	color: #505a5f;
+}
+
+.awardflow-field__hint {
+	margin: 0 0 0.25rem;
+}
+
+.awardflow-field input[type="text"],
+.awardflow-field input[type="email"],
+.awardflow-field input[type="url"],
+.awardflow-field select,
+.awardflow-field textarea {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 2.75rem;
+	padding: 0.5rem;
+	border: 2px solid #0b0c0c;
+	font: inherit;
+}
+
+.awardflow-field--error {
+	border-left: 4px solid #b10e1e;
+	padding-left: 0.75rem;
+}
+
+.awardflow-field--error input,
+.awardflow-field--error select,
+.awardflow-field--error textarea {
+	border-color: #b10e1e;
+}
+
+.awardflow-field__error {
+	color: #b10e1e;
+	font-weight: 600;
+	margin: 0 0 0.25rem;
+}
+
+.awardflow-nomination :focus-visible {
+	outline: 3px solid #fd0;
+	outline-offset: 0;
+	box-shadow: 0 0 0 5px #0b0c0c;
+}
+
+.awardflow-error-summary {
+	border: 4px solid #b10e1e;
+	padding: 1rem;
+	margin-bottom: 2rem;
+}
+
+.awardflow-error-summary__title {
+	margin-top: 0;
+}
+
+.awardflow-error-summary__list a {
+	color: #b10e1e;
+	font-weight: 600;
+}
+
+.awardflow-notice--success {
+	border: 4px solid #00703c;
+	padding: 1rem;
+}
+
+.awardflow-word-count {
+	color: #505a5f;
+	margin: 0.25rem 0 0;
+}
+
+.awardflow-word-count--over {
+	color: #b10e1e;
+	font-weight: 600;
+}
+
+.awardflow-button {
+	min-height: 2.75rem;
+	padding: 0.5rem 1.25rem;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.awardflow-form__extra {
+	position: absolute;
+	left: -10000px;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+}
+
+.awardflow-nomination .screen-reader-text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	border: 0;
+	white-space: nowrap;
+}
