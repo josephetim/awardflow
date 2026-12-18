@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
-# Installs build/awardflow.zip on a fresh WordPress, then activates, deactivates
-# and deletes it. Fails on any error, or on any PHP notice.
+# Installs build/awardflow.zip on a fresh WordPress and activates it. Then it
+# sends a nomination and opens the admin screens over HTTP, through PHP's
+# built-in web server, and finally deactivates and deletes the plugin.
+# Fails on any error, or on any PHP notice.
 #
 # Its tables use the prefix awardflow_smoke_ and are dropped at the end.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 site="$(mktemp -d)"
+port="${SMOKE_PORT:-8899}"
+url="http://127.0.0.1:$port"
+server=""
 
 wp() { command wp --allow-root --path="$site" "$@"; }
 
 cleanup() {
+	if [ -n "$server" ]; then
+		kill "$server" 2>/dev/null || true
+	fi
 	wp eval --skip-plugins --skip-themes '
 		global $wpdb;
 		foreach ( $wpdb->get_col( "SHOW TABLES LIKE \"awardflow_smoke\\_%\"" ) as $table ) {
@@ -31,9 +39,10 @@ wp config create --quiet --skip-check \
 wp config set WP_DEBUG true --raw --quiet
 wp config set WP_DEBUG_LOG "$site/debug.log" --quiet
 wp config set WP_DEBUG_DISPLAY false --raw --quiet
+wp config set DISABLE_WP_CRON true --raw --quiet
 
 wp core install --quiet --skip-email \
-	--url=http://localhost --title=Smoke \
+	--url="$url" --title=Smoke \
 	--admin_user=admin --admin_password=admin --admin_email=admin@example.org
 
 wp plugin install "$root/build/awardflow.zip" --activate
@@ -53,6 +62,57 @@ wp eval '
 	}
 	WP_CLI::success( "Activation created the tables, roles and capabilities." );
 ' --user=admin
+
+# Over HTTP: send a nomination through the form, then open the admin screens.
+page="$(wp eval '
+	$category = wp_insert_post( array( "post_type" => "awardflow_category", "post_status" => "publish", "post_title" => "Best Newcomer" ) );
+	update_post_meta( $category, "awardflow_nomination_opens", time() - 3600 );
+	update_post_meta( $category, "awardflow_nomination_closes", time() + 3600 );
+	echo wp_insert_post( array( "post_type" => "page", "post_status" => "publish", "post_title" => "Nominate", "post_content" => "[awardflow_nomination_form]" ) );
+')"
+
+php -S "127.0.0.1:$port" -t "$site" >/dev/null 2>&1 &
+server=$!
+for _ in $(seq 1 50); do
+	curl -s -o /dev/null "$url/wp-login.php" && break
+	sleep 0.2
+done
+
+jar="$site/cookies.txt"
+form="$(curl -s -c "$jar" "$url/?page_id=$page")"
+grep -q 'class="awardflow-form"' <<< "$form" || { echo "The nomination form did not render." >&2; exit 1; }
+nonce="$(grep -o 'name="awardflow_nonce" value="[a-z0-9]*"' <<< "$form" | sed 's/.*value="//; s/"$//')"
+category="$(grep -m 1 -o '<option value="[0-9][0-9]*"' <<< "$form" | grep -o '[0-9][0-9]*')"
+
+location="$(curl -s -o /dev/null -w '%{redirect_url}' -b "$jar" "$url/?page_id=$page" \
+	--data-urlencode "awardflow_action=awardflow_nominate" --data-urlencode "awardflow_nonce=$nonce" \
+	--data-urlencode "category_id=$category" --data-urlencode "nominee_name=Smoke Nominee" \
+	--data-urlencode "nominee_company=Example Homes" --data-urlencode "nominee_email=nominee@example.org" \
+	--data-urlencode "nominator_name=Smoke Nominator" --data-urlencode "nominator_email=nominator@example.org" \
+	--data-urlencode "nominator_relationship=Colleague" --data-urlencode "statement=Delivered every project early." \
+	--data-urlencode "consent=1" --data-urlencode "website=")"
+case "$location" in
+	*awardflow_nominated=1*) echo "Success: The nomination form saved an entry and redirected." ;;
+	*) echo "The nomination was not accepted (redirect: '$location')." >&2; exit 1 ;;
+esac
+
+curl -s -o /dev/null -c "$jar" -b "$jar" -b "wordpress_test_cookie=WP%20Cookie%20check" "$url/wp-login.php" \
+	--data "log=admin&pwd=admin&testcookie=1"
+for screen in "index.php" "admin.php?page=awardflow" "admin.php?page=awardflow-audit-log" \
+	"admin.php?page=awardflow-settings" "edit.php?post_type=awardflow_category"; do
+	status="$(curl -s -o "$site/screen.html" -w '%{http_code}' -b "$jar" "$url/wp-admin/$screen")"
+	if [ "$status" != "200" ] || grep -q 'critical error' "$site/screen.html"; then
+		echo "The admin screen $screen failed with HTTP $status." >&2
+		exit 1
+	fi
+done
+# Saved to a file first: with pipefail, "curl | grep -q" fails when grep stops reading early.
+curl -s -o "$site/screen.html" -b "$jar" "$url/wp-admin/admin.php?page=awardflow"
+grep -q 'Smoke Nominee' "$site/screen.html" || { echo "The entries screen does not list the new entry." >&2; exit 1; }
+echo "Success: The admin screens load and list the entry."
+
+kill "$server"
+server=""
 
 # With "delete data on uninstall" on, deleting the plugin removes everything.
 wp option update awardflow_settings '{"delete_data_on_uninstall":true}' --format=json
