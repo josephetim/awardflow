@@ -192,7 +192,7 @@ Created with `dbDelta()`. Full details are in `docs/DATA-MODEL.md`. The schema v
 
 ### 6.6 REST API (`awardflow/v1`)
 
-Every route has a real `permission_callback` (only the public category list may be open), a full `args` schema with `validate_callback` / `sanitize_callback`, and correct status codes (400, 401, 403, 404, 409 conflict, 422 validation, 429 rate limited). Collection routes send `X-WP-Total` and `X-WP-TotalPages`.
+Every route has a real `permission_callback` (only the category list and nominations are open), a full `args` schema with `validate_callback` / `sanitize_callback`, and correct status codes (400, 401, 403, 404, 409 conflict, 422 validation, 429 rate limited). Collection routes send `X-WP-Total` and `X-WP-TotalPages`.
 
 | Method | Route | Who |
 |---|---|---|
@@ -203,6 +203,7 @@ Every route has a real `permission_callback` (only the public category list may 
 | POST | `/entries/{id}/status` | `awardflow_review_entries` |
 | POST | `/categories/{id}/assignments/auto-balance` | `awardflow_assign_judges` |
 | GET | `/judge/assignments` | `awardflow_judge_entries` (own assignments only) |
+| GET | `/judge/assignments/{id}` | Assigned judge only: the entry as blind judging allows, the criteria and saved scores |
 | POST | `/judge/assignments/{id}/conflict` | Assigned judge only |
 | PUT | `/judge/assignments/{id}/scores` | Assigned judge only, window open, body includes `submit: bool` |
 | GET | `/results/{category_id}` | `awardflow_view_results` |

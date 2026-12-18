@@ -269,3 +269,23 @@ Each entry records the context, the decision, and what was rejected.
 ## 39. Exports stream in batches
 
 **Decision:** The full scores export reads 500 rows at a time, ordered by score ID and starting after the last ID read (keyset pagination), and writes each row to `php://output` as it goes. Memory use stays flat however many scores there are, and every batch is as fast as the first. `OFFSET` would get slower with each page. Every cell goes through `CsvCell`, so text starting with `=`, `+`, `-`, `@`, a tab or a carriage return can't run as a spreadsheet formula.
+
+## 40. The REST API is a thin layer over the services
+
+**Decision:** Each controller in `src/Rest/` reads its arguments, calls the same service the admin screen or form uses, and formats the result. No rule lives in a controller. A nomination over REST goes through `NominationService`, a status change through `EntryStatusService`, and scores through `ScoringService`, so the API gets the same validation, audit records, emails and hooks, and can't drift from the screens. The services already return `WP_Error` objects with an HTTP status, which WordPress turns into the response.
+
+## 41. Permissions answer 401 or 403, and other judges' assignments answer 403
+
+**Decision:** Each route's `permission_callback` checks a capability and uses `rest_authorization_required_code()`, so a visitor gets 401 and a logged-in user without the capability gets 403. Ownership is checked in the service, after the capability. A judge asking for an assignment that isn't theirs gets 403, whether or not it exists, so IDs can't be probed to find out how many assignments there are. A test walks every registered route and fails if any but the two public ones has no permission check.
+
+## 42. Short status names in the API
+
+**Decision:** The API writes entry statuses as `eligible`, `shortlist` and so on, without the `awardflow_` prefix used in `wp_posts`. The prefix exists to keep post statuses from clashing with other plugins, which means nothing to an API client. The argument schemas list the allowed values, so a wrong one is refused with 400 before any code runs.
+
+## 43. A nomination response reveals nothing
+
+**Decision:** `POST /nominations` answers 201 with a thank-you message and no entry ID, because the caller is an anonymous visitor who has no use for it and could use it to guess how many nominations there are. A request that fills in the honeypot field gets the same 201, so bots can't tell they were caught. Refusals carry a message per field, from the same list as the form.
+
+## 44. An extra route for one assignment
+
+**Decision:** The specification's judge routes let a judge list assignments and write scores, but not read one assignment. `GET /judge/assignments/{id}` fills that gap: it returns the entry (as blind judging allows), the criteria and any saved scores, so a client can show a scoring form. It uses `JudgingView`, the same class as the dashboard, so blind judging applies here too.

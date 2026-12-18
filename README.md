@@ -49,6 +49,10 @@ Judges can save a draft, submit (which locks their scores), or declare a conflic
 - **Shortlist top N** and **Mark winner** show what will change and ask for confirmation. Both are recorded in the audit log.
 - **Export results** and **Export all scores** download CSV files. The scores export streams every individual score with its comment, for audit.
 
+## REST API
+
+Everything above is also available under `/wp-json/awardflow/v1`: open categories and nominations for anyone, entries and status changes for managers, auto-assignment, a judge's own assignments and scoring (blind judging applies), and results. Scripts sign in with Application Passwords. See [the API reference](docs/API.md) for every route, with `curl` examples.
+
 ### Hooks so far
 
 | Hook | Type | Use |
@@ -105,6 +109,7 @@ Run these with `docker compose run --rm cli composer <command>`:
 
 - [Product specification](docs/SPEC.md)
 - [Data model](docs/DATA-MODEL.md)
+- [REST API](docs/API.md)
 - [Design decisions](docs/DECISIONS.md)
 
 ## Licence
