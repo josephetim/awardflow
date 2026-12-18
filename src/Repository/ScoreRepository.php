@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace AwardFlow\Repository;
 
 use AwardFlow\Domain\Assignment;
+use AwardFlow\Domain\AssignmentStatus;
 use AwardFlow\Install\Tables;
 use wpdb;
 
@@ -113,5 +114,93 @@ final class ScoreRepository {
 		);
 
 		return null !== $found;
+	}
+
+	/**
+	 * Every submitted judge's scores in a category, grouped by assignment.
+	 *
+	 * Drafts, conflicted and reopened assignments don't count towards results.
+	 *
+	 * @param int $category_id Category post ID.
+	 * @return list<array{entry_id: int, judge_id: int, scores: array<int, int>}>
+	 */
+	public function submitted_for_category( int $category_id ): array {
+		$wpdb = $this->wpdb;
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT s.assignment_id, s.entry_id, s.judge_id, s.criterion_id, s.score
+				FROM %i a
+				INNER JOIN %i s ON s.assignment_id = a.id
+				WHERE a.category_id = %d AND a.status = %s
+				ORDER BY s.assignment_id',
+				$this->tables->assignments(),
+				$this->tables->scores(),
+				$category_id,
+				AssignmentStatus::Submitted->value
+			),
+			ARRAY_A
+		);
+
+		$submissions = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$id = (int) $row['assignment_id'];
+
+			$submissions[ $id ] ??= array(
+				'entry_id' => (int) $row['entry_id'],
+				'judge_id' => (int) $row['judge_id'],
+				'scores'   => array(),
+			);
+
+			$submissions[ $id ]['scores'][ (int) $row['criterion_id'] ] = (int) $row['score'];
+		}
+
+		return array_values( $submissions );
+	}
+
+	/**
+	 * One batch of a category's individual scores for the audit export, after a given score ID.
+	 *
+	 * Reading in ID order from the last ID seen keeps every batch fast, however far into the export it is.
+	 *
+	 * @param int $category_id Category post ID.
+	 * @param int $after_id    Last score ID already read, or 0.
+	 * @param int $limit       Batch size.
+	 * @return list<array{id: int, entry_id: int, judge_id: int, criterion: string, max_score: int, score: int, comment: string, status: string, submitted_at: string|null}>
+	 */
+	public function export_batch( int $category_id, int $after_id, int $limit ): array {
+		$wpdb = $this->wpdb;
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT s.id, s.entry_id, s.judge_id, c.label AS criterion, c.max_score, s.score, s.comment, a.status, a.submitted_at
+				FROM %i s
+				INNER JOIN %i a ON a.id = s.assignment_id
+				INNER JOIN %i c ON c.id = s.criterion_id
+				WHERE a.category_id = %d AND s.id > %d
+				ORDER BY s.id
+				LIMIT %d',
+				$this->tables->scores(),
+				$this->tables->assignments(),
+				$this->tables->criteria(),
+				$category_id,
+				$after_id,
+				$limit
+			),
+			ARRAY_A
+		);
+
+		return array_map(
+			static fn ( array $row ): array => array(
+				'id'           => (int) $row['id'],
+				'entry_id'     => (int) $row['entry_id'],
+				'judge_id'     => (int) $row['judge_id'],
+				'criterion'    => (string) $row['criterion'],
+				'max_score'    => (int) $row['max_score'],
+				'score'        => (int) $row['score'],
+				'comment'      => (string) $row['comment'],
+				'status'       => (string) $row['status'],
+				'submitted_at' => null !== $row['submitted_at'] ? (string) $row['submitted_at'] : null,
+			),
+			is_array( $rows ) ? $rows : array()
+		);
 	}
 }
