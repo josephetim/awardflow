@@ -96,17 +96,21 @@ Documented in `docs/DATA-MODEL.md` with a Mermaid ER diagram.
 ### 5.1 Custom post types
 
 **`awardflow_category`** (award category; public archive optional)
-- Post meta: `awardflow_nomination_opens`, `awardflow_nomination_closes`, `awardflow_judging_opens`, `awardflow_judging_closes` (stored as UTC timestamps and shown in the site timezone), `awardflow_eligibility_from`, `awardflow_eligibility_to`, `awardflow_blind_judging` (bool), `awardflow_judges_per_entry` (int, default 3), `awardflow_shortlist_size` (int, default 5), `awardflow_allow_self_nomination` (bool).
+- Post meta: `awardflow_nomination_opens`, `awardflow_nomination_closes`, `awardflow_judging_opens`, `awardflow_judging_closes` (stored as UTC timestamps and shown in the site timezone), `awardflow_eligibility_from`, `awardflow_eligibility_to`, `awardflow_blind_judging` (bool, default on), `awardflow_judges_per_entry` (int, default 3), `awardflow_min_judges` (int, default 2: submitted judges needed before an entry is ranked), `awardflow_shortlist_size` (int, default 5), `awardflow_allow_self_nomination` (bool, default off), `awardflow_normalise_scores` (bool, default off).
 - Validation: the close date must be after the open date, and judging must open after nominations close. Problems are shown in the admin as a notice; validation never fails silently.
 
 **`awardflow_entry`** (a nomination; **not public**, `publicly_queryable => false`)
 - Fields: nominee name, nominee company, nominee email, nominee role, nominator name, nominator email, nominator relationship, category, supporting statement (max 750 words), supporting URL (optional), consent checkbox (UK GDPR, with timestamp).
-- How an entry is linked to its category is decided in Phase 1 and recorded in `docs/DECISIONS.md`.
+- The entry's category is its `post_parent`. The supporting statement is its post content. Nominee and nominator details are stored in the `{prefix}awardflow_entries` table, not in post meta.
 - **Custom post statuses** (via `register_post_status`): `awardflow_submitted`, `awardflow_eligible`, `awardflow_ineligible`, `awardflow_shortlist`, `awardflow_winner`, `awardflow_withdrawn`. WordPress limits status names to 20 characters. Each status change goes through `EntryStatusService` and is written to the audit log.
 
 ### 5.2 Custom tables
 
-Created with `dbDelta()`. The schema version is stored in the option `awardflow_db_version`. Migrations run on `plugins_loaded` when the stored version is behind the code. Every table uses `$wpdb->get_charset_collate()`.
+Created with `dbDelta()`. Full details are in `docs/DATA-MODEL.md`. The schema version is stored in the option `awardflow_db_version`. Migrations run on `plugins_loaded` when the stored version is behind the code. Every table uses `$wpdb->get_charset_collate()`.
+
+**`{prefix}awardflow_entries`**: personal details of the nominee and nominator, one row per entry
+- `entry_id` BIGINT UNSIGNED PK (the entry's post ID), `nominee_name`, `nominee_company`, `nominee_email`, `nominee_role`, `nominator_name`, `nominator_email`, `nominator_relationship` (all VARCHAR(191)), `supporting_url` VARCHAR(2048), `consent_at` DATETIME, `created_at` DATETIME, `anonymised_at` DATETIME NULL
+- `KEY nominee_email (nominee_email)`, `KEY nominator_email (nominator_email)`
 
 **`{prefix}awardflow_criteria`**: scoring criteria per category
 - `id` BIGINT UNSIGNED PK AUTO_INCREMENT, `category_id` BIGINT UNSIGNED, `label` VARCHAR(191), `description` TEXT, `weight` DECIMAL(5,2), `max_score` TINYINT UNSIGNED, `sort_order` SMALLINT

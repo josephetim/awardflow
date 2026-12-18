@@ -75,3 +75,73 @@ Each entry records the context, the decision, and what was rejected.
 **Decision:** The containers share a `vendor` volume.
 
 **Trade-off:** `vendor/` looks empty on the host. An editor that needs the packages for autocompletion needs its own `composer install` on the host, if PHP is available there.
+
+## 10. An entry's category is its `post_parent`
+
+**Context:** Every list, results and duplicate check filters entries by category. Post meta is the usual place for such a link, but `wp_postmeta` has no index on `meta_value`, so filtering by it needs a join that scans every row with that key.
+
+**Decision:** Store the category in `post_parent`. WordPress indexes `post_parent` in `wp_posts`, and core functions already understand it.
+
+**Rejected:** A meta key, for the reason above. A taxonomy, which would need two extra joins and suits many-to-many links, while an entry has exactly one category.
+
+**Trade-off:** `post_parent` usually means a page hierarchy, so the code and DATA-MODEL.md say clearly what it means here.
+
+## 11. Personal details in their own table
+
+**Context:** Each entry holds the personal details of two people. Duplicate checks look them up by email, privacy requests look them up by email, and blind judging must keep them away from judges.
+
+**Decision:** A table `awardflow_entries`, one row per entry, with indexes on both email columns. The supporting statement stays in `post_content`.
+
+**Why:** Email lookups use an index instead of scanning post meta. Erasure updates one row. Personal data sits in one place that the judging code never reads.
+
+**Rejected:** Post meta, which can't index the values and spreads personal data over many rows.
+
+## 12. Permission and state are separate questions
+
+**Context:** A judge who has submitted their scores can't change them, but may still view them.
+
+**Decision:** `awardflow_score_entry` answers "may this person score this entry at all?", which needs a judging capability and an assignment that is not conflicted. Whether scores are still editable (not submitted, judging window open) is checked by the scoring service. Refusals map to `do_not_allow`, which even a multisite super admin can't override.
+
+**Why:** It lets the REST API tell "not allowed" (403) apart from "not now" (409), and keeps the capability check cheap.
+
+## 13. Versioned schema with a lock
+
+**Context:** Plugins can be updated without being reactivated, and many requests can arrive at once just after an update.
+
+**Decision:** Store `awardflow_db_version`. On activation, and whenever it is behind the code, take a lock (`add_option()` fails if the option exists), run `dbDelta()`, then run numbered data migrations newer than the stored version. A lock older than ten minutes is taken over. If a table can't be created, the version stays behind, so the next request retries, and administrators see the database's error.
+
+**Rejected:** Running `dbDelta()` on every request, which is slow. Relying on the activation hook alone, which doesn't run on updates or on every site of a network.
+
+## 14. Install tests use temporary tables with their own prefix
+
+**Context:** The WordPress test suite wraps each test in a transaction, and turns `CREATE TABLE` and `DROP TABLE` into their TEMPORARY forms so tests can't damage the database.
+
+**Decision:** `Tables` takes an optional fixed prefix. Install and uninstall tests use their own prefix, so they create, upgrade and drop real schemas that exist only for that connection. The smoke test covers real (non-temporary) tables on a fresh site.
+
+**Catch:** MySQL commits the open transaction on `ALTER TABLE`, even for a temporary table. The upgrade test needs an `ALTER`, so it commits deliberately at the end, leaving the database as a real upgrade would: current version, no lock. Without that, a leftover lock row made a later test fail, but only on a fresh database.
+
+**Also:** `Tables` reads the prefix on every call, because on multisite `switch_to_blog()` changes it.
+
+## 15. Options are deleted by name
+
+**Context:** The first version deleted every option matching `awardflow_%`. The smoke test, whose site uses the table prefix `awardflow_smoke_`, showed that this also deletes `awardflow_smoke_user_roles`, the option holding the site's roles.
+
+**Decision:** `Uninstaller::OPTIONS` lists every option by name. Only transients are matched by pattern, because their names never include the table prefix. A test checks that the site's roles survive.
+
+## 16. The linter keeps SQL in repositories
+
+**Decision:** PHPCS reports direct database queries everywhere except `src/Repository`, `src/Install` and the tests. Queries use `$wpdb->prepare()` with `%i` for table names, which WordPress has supported since 6.2.
+
+**Note:** The WordPress SQL rules only recognise a variable called `$wpdb`, so methods copy `$this->wpdb` into a local `$wpdb` first.
+
+## 17. Safe defaults for new categories
+
+**Decision:** Blind judging is on and self-nomination is off unless a manager changes them. At least 2 submitted judges are needed before an entry is ranked, with 3 assigned by default.
+
+**Why:** With 3 judges, one conflict of interest still leaves a rankable entry, while a single judge's opinion is never enough on its own.
+
+## 18. Invalid category settings save nothing
+
+**Context:** The specification asks for invalid dates to be shown as a notice, never failing silently.
+
+**Decision:** If any setting breaks a rule, none of the settings are saved. The form shows the submitted values again with every problem listed. Saving only the valid fields could leave a category with a schedule nobody intended.
