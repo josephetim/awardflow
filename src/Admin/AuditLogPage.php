@@ -164,6 +164,9 @@ final class AuditLogPage {
 			case 'assignment.reopened':
 				/* translators: %s: judge name. */
 				return sprintf( __( 'Scores reopened for %s', 'awardflow' ), self::actor( self::int( $context['judge_id'] ?? null ) ) );
+			case 'results.shortlisted':
+				/* translators: %d: number of entries. */
+				return sprintf( __( 'Shortlisted the top entries: %d moved to the shortlist', 'awardflow' ), (int) ( $context['shortlisted'] ?? 0 ) );
 			case 'judge.reminded':
 				/* translators: %s: judge name. */
 				return sprintf( __( 'Reminder sent to %s', 'awardflow' ), self::actor( self::int( $context['judge_id'] ?? null ) ) );
