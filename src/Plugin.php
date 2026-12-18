@@ -16,6 +16,7 @@ use AwardFlow\Admin\EntriesPage;
 use AwardFlow\Admin\EntryJudgesPanel;
 use AwardFlow\Admin\JudgingPage;
 use AwardFlow\Admin\MyJudgingPage;
+use AwardFlow\Admin\ResultsPage;
 use AwardFlow\Admin\SettingsPage;
 use AwardFlow\Audit\AuditLogger;
 use AwardFlow\Frontend\JudgeDashboard;
@@ -41,6 +42,7 @@ use AwardFlow\Service\NominationService;
 use AwardFlow\Service\Notifier;
 use AwardFlow\Service\ProgressService;
 use AwardFlow\Service\RateLimiter;
+use AwardFlow\Service\ResultsService;
 use AwardFlow\Service\ScoringService;
 
 /**
@@ -179,6 +181,25 @@ final class Plugin {
 	}
 
 	/**
+	 * Builds the results service for the current site.
+	 */
+	public static function results(): ResultsService {
+		global $wpdb;
+
+		$tables = new Tables( $wpdb );
+		$logger = new AuditLogger( new AuditRepository( $wpdb, $tables ) );
+
+		return new ResultsService(
+			new ScoreRepository( $wpdb, $tables ),
+			new CriteriaRepository( $wpdb, $tables ),
+			new EntryRepository( $wpdb, $tables ),
+			new CategorySettingsStore(),
+			new EntryStatusService( $logger ),
+			$logger
+		);
+	}
+
+	/**
 	 * The judge dashboard, shared by the shortcode and the admin screen.
 	 */
 	private function judge_dashboard(): JudgeDashboard {
@@ -221,6 +242,9 @@ final class Plugin {
 
 		add_action( 'awardflow_nomination_created', array( new Notifier( $entries, $mailer ), 'nomination_created' ), 10, 2 );
 		( new JudgingNotifier( $mailer ) )->register();
+		// Scores can be submitted from the front end too, so cached results are cleared on every request type.
+		$results = self::results();
+		$results->register();
 
 		( new NominationForm( self::nominations(), new TemplateLoader( $dir ), plugin_dir_url( $this->file ) . 'assets/', AWARDFLOW_VERSION ) )->register();
 		$this->judge_dashboard()->register();
@@ -235,6 +259,7 @@ final class Plugin {
 			( new EntriesPage( $entries, $audit, new EntryStatusService( $logger ), $logger, $judges, $assigner, $assignments ) )->register();
 			( new JudgingPage( self::progress(), $assigner ) )->register();
 			( new MyJudgingPage( $this->judge_dashboard() ) )->register();
+			( new ResultsPage( $results, $entries, new CriteriaRepository( $wpdb, $tables ), new CategorySettingsStore() ) )->register();
 			( new AuditLogPage( $audit ) )->register();
 		}
 
