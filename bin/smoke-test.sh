@@ -111,6 +111,45 @@ curl -s -o "$site/screen.html" -b "$jar" "$url/wp-admin/admin.php?page=awardflow
 grep -q 'Smoke Nominee' "$site/screen.html" || { echo "The entries screen does not list the new entry." >&2; exit 1; }
 echo "Success: The admin screens load and list the entry."
 
+# Judging: make the entry eligible, give the category criteria, and assign the admin as its judge.
+read -r entry assignment <<< "$(wp eval '
+	global $wpdb;
+	$entry    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s", "awardflow_entry" ) );
+	$category = (int) wp_get_post_parent_id( $entry );
+	wp_update_post( array( "ID" => $entry, "post_status" => "awardflow_eligible" ) );
+	update_post_meta( $category, "awardflow_judging_opens", time() - 3600 );
+	update_post_meta( $category, "awardflow_judging_closes", time() + 3600 );
+	$wpdb->insert( $wpdb->prefix . "awardflow_criteria", array( "category_id" => $category, "label" => "Impact", "description" => "", "weight" => 1, "max_score" => 10, "sort_order" => 1 ) );
+	$wpdb->insert( $wpdb->prefix . "awardflow_assignments", array( "entry_id" => $entry, "judge_id" => 1, "category_id" => $category, "status" => "assigned", "assigned_by" => 1, "assigned_at" => current_time( "mysql", true ) ) );
+	echo $entry . " " . $wpdb->insert_id;
+')"
+
+for screen in "admin.php?page=awardflow-judging" "admin.php?page=awardflow-my-judging" \
+	"admin.php?page=awardflow&entry=$entry" "post.php?post=$category&action=edit"; do
+	status="$(curl -s -o "$site/screen.html" -w '%{http_code}' -b "$jar" "$url/wp-admin/$screen")"
+	if [ "$status" != "200" ] || grep -q 'critical error' "$site/screen.html"; then
+		echo "The admin screen $screen failed with HTTP $status." >&2
+		exit 1
+	fi
+done
+
+scoring="$url/wp-admin/admin.php?page=awardflow-my-judging&awardflow_assignment=$assignment"
+curl -s -o "$site/scoring.html" -b "$jar" "$scoring"
+score_nonce="$(grep -m 1 -o 'name="_wpnonce" value="[a-z0-9]*"' "$site/scoring.html" | sed 's/.*value="//; s/"$//')"
+criterion="$(grep -m 1 -o 'name="scores\[[0-9]*\]"' "$site/scoring.html" | grep -o '[0-9][0-9]*')"
+[ -n "$score_nonce" ] && [ -n "$criterion" ] || { echo "The scoring form did not render." >&2; exit 1; }
+
+location="$(curl -s -o /dev/null -w '%{redirect_url}' -b "$jar" "$scoring" \
+	--data-urlencode "awardflow_action=awardflow_save_scores" --data-urlencode "assignment_id=$assignment" \
+	--data-urlencode "_wpnonce=$score_nonce" --data-urlencode "scores[$criterion]=8" --data-urlencode "awardflow_submit=submit")"
+case "$location" in
+	*awardflow_judging=submitted*) ;;
+	*) echo "The scores were not accepted (redirect: '$location')." >&2; exit 1 ;;
+esac
+[ "$(wp eval "global \$wpdb; echo \$wpdb->get_var( \$wpdb->prepare( \"SELECT status FROM {\$wpdb->prefix}awardflow_assignments WHERE id = %d\", $assignment ) );")" = "submitted" ] ||
+	{ echo "The scores were not stored as submitted." >&2; exit 1; }
+echo "Success: The judging screens load, and a judge can submit scores."
+
 kill "$server"
 server=""
 
