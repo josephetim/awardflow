@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace AwardFlow\Admin;
 
 use AwardFlow\PostTypes\EntryStatus;
+use AwardFlow\Repository\AssignmentRepository;
 use AwardFlow\Repository\EntryRepository;
 use AwardFlow\Service\EntryStatusService;
 use WP_List_Table;
@@ -23,16 +24,25 @@ use WP_List_Table;
 final class EntriesListTable extends WP_List_Table {
 
 	/**
+	 * Judges per entry on the current page.
+	 *
+	 * @var array<int, array{active: int, submitted: int}>
+	 */
+	private array $judge_counts = array();
+
+	/**
 	 * Sets the dependencies.
 	 *
 	 * @param EntryRepository                                                                         $entries Entry storage.
 	 * @param array{category_id: int, status: string, search: string, orderby: string, order: string} $filters Current filters.
 	 * @param string                                                                                  $base    Address of the entries page.
+	 * @param AssignmentRepository|null                                                               $assignments Assignment storage, for the Judges column.
 	 */
 	public function __construct(
 		private readonly EntryRepository $entries,
 		private readonly array $filters,
 		private readonly string $base,
+		private readonly ?AssignmentRepository $assignments = null,
 	) {
 		parent::__construct(
 			array(
@@ -52,6 +62,9 @@ final class EntriesListTable extends WP_List_Table {
 		$total    = $this->entries->count( $this->filters );
 
 		$this->items = $this->entries->search( $this->filters, $per_page, $this->get_pagenum() );
+
+		// One query for the whole page, not one per row.
+		$this->judge_counts = null !== $this->assignments ? $this->assignments->counts_for_entries( array_column( $this->items, 'id' ) ) : array();
 		$this->set_pagination_args(
 			array(
 				'total_items' => $total,
@@ -73,6 +86,7 @@ final class EntriesListTable extends WP_List_Table {
 			'company'   => __( 'Company', 'awardflow' ),
 			'category'  => __( 'Category', 'awardflow' ),
 			'status'    => __( 'Status', 'awardflow' ),
+			'judges'    => __( 'Judges (submitted)', 'awardflow' ),
 			'submitted' => __( 'Submitted', 'awardflow' ),
 		);
 	}
@@ -101,6 +115,7 @@ final class EntriesListTable extends WP_List_Table {
 		return array(
 			'awardflow_eligible'   => __( 'Mark eligible', 'awardflow' ),
 			'awardflow_ineligible' => __( 'Mark ineligible', 'awardflow' ),
+			'awardflow_assign'     => __( 'Auto-assign judges', 'awardflow' ),
 			'awardflow_export'     => __( 'Export CSV', 'awardflow' ),
 		);
 	}
@@ -202,6 +217,13 @@ final class EntriesListTable extends WP_List_Table {
 			case 'status':
 				$status = EntryStatus::tryFrom( $item['status'] );
 				return esc_html( null !== $status ? EntryStatusService::label( $status ) : $item['status'] );
+			case 'judges':
+				$counts = $this->judge_counts[ $item['id'] ] ?? array(
+					'active'    => 0,
+					'submitted' => 0,
+				);
+				/* translators: 1: judges assigned, 2: judges who submitted. */
+				return esc_html( sprintf( __( '%1$d (%2$d)', 'awardflow' ), $counts['active'], $counts['submitted'] ) );
 			case 'submitted':
 				return esc_html( get_date_from_gmt( $item['submitted_at'], (string) get_option( 'date_format' ) . ' ' . (string) get_option( 'time_format' ) ) );
 			default:

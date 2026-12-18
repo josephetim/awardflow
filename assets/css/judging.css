@@ -1,0 +1,66 @@
+/*
+ * AwardFlow judge dashboard and scoring form. Builds on nomination-form.css.
+ */
+
+.awardflow-judging {
+	max-width: 48rem;
+}
+
+.awardflow-judging__category {
+	margin-bottom: 2.5rem;
+}
+
+.awardflow-judging__progress progress {
+	display: block;
+	width: 100%;
+	max-width: 20rem;
+	height: 0.75rem;
+	margin-top: 0.25rem;
+}
+
+.awardflow-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.awardflow-table th,
+.awardflow-table td {
+	text-align: left;
+	padding: 0.5rem;
+	border-bottom: 1px solid #b1b4b6;
+}
+
+.awardflow-criterion {
+	border: 0;
+	padding: 0;
+}
+
+.awardflow-criterion__score {
+	max-width: 6rem;
+}
+
+.awardflow-scoring__statement {
+	padding: 1rem;
+	background: #f3f2f1;
+	margin-bottom: 2rem;
+}
+
+.awardflow-scoring__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1rem;
+}
+
+.awardflow-button--secondary {
+	background: #f3f2f1;
+	color: #0b0c0c;
+}
+
+.awardflow-conflict {
+	margin-top: 2.5rem;
+}
+
+.awardflow-conflict summary {
+	cursor: pointer;
+	font-weight: 600;
+}

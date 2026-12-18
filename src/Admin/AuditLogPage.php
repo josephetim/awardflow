@@ -146,6 +146,27 @@ final class AuditLogPage {
 			case 'entries.exported':
 				/* translators: %d: number of entries. */
 				return sprintf( __( 'Exported %d entries to CSV', 'awardflow' ), (int) ( $context['count'] ?? 0 ) );
+			case 'assignment.created':
+				/* translators: %s: judge name. */
+				return sprintf( __( 'Judge assigned: %s', 'awardflow' ), self::actor( self::int( $context['judge_id'] ?? null ) ) );
+			case 'assignment.removed':
+				/* translators: %s: judge name. */
+				return sprintf( __( 'Judge removed: %s', 'awardflow' ), self::actor( self::int( $context['judge_id'] ?? null ) ) );
+			case 'assignments.balanced':
+				/* translators: %d: number of assignments. */
+				return sprintf( __( 'Judges auto-assigned: %d new assignments', 'awardflow' ), (int) ( $context['assigned'] ?? 0 ) );
+			case 'scores.submitted':
+				/* translators: %s: judge name. */
+				return sprintf( __( 'Scores submitted by %s', 'awardflow' ), self::actor( self::int( $context['judge_id'] ?? null ) ) );
+			case 'assignment.conflicted':
+				/* translators: %s: judge name. */
+				return sprintf( __( 'Conflict of interest declared by %s', 'awardflow' ), self::actor( self::int( $context['judge_id'] ?? null ) ) );
+			case 'assignment.reopened':
+				/* translators: %s: judge name. */
+				return sprintf( __( 'Scores reopened for %s', 'awardflow' ), self::actor( self::int( $context['judge_id'] ?? null ) ) );
+			case 'judge.reminded':
+				/* translators: %s: judge name. */
+				return sprintf( __( 'Reminder sent to %s', 'awardflow' ), self::actor( self::int( $context['judge_id'] ?? null ) ) );
 			default:
 				return $action;
 		}
@@ -160,6 +181,15 @@ final class AuditLogPage {
 		$status = EntryStatus::tryFrom( is_string( $value ) ? $value : '' );
 
 		return null !== $status ? EntryStatusService::label( $status ) : ( is_string( $value ) ? $value : '' );
+	}
+
+	/**
+	 * A stored ID as an integer, or null.
+	 *
+	 * @param mixed $value Stored value.
+	 */
+	private static function int( mixed $value ): ?int {
+		return is_int( $value ) ? $value : null;
 	}
 
 	/**
