@@ -158,7 +158,7 @@ final class CategorySettingsBoxTest extends TestCase {
 	}
 
 	/**
-	 * Submits the form as the current user.
+	 * Submits the form as the current user, as the save_post hook does.
 	 *
 	 * @param array<string, string> $fields Form fields.
 	 * @param string|null           $nonce  Nonce to send, or null for a valid one.
@@ -169,6 +169,7 @@ final class CategorySettingsBoxTest extends TestCase {
 			CategorySettingsBox::FIELD       => $fields,
 		);
 
-		do_action( 'save_post_' . PostType::Category->value, $this->category ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+		// The box is only hooked in the admin, so call its save handler as WordPress would.
+		( new CategorySettingsBox( new CategorySettingsStore() ) )->save( $this->category );
 	}
 }
