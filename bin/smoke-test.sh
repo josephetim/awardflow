@@ -39,8 +39,36 @@ wp core install --quiet --skip-email \
 wp plugin install "$root/build/awardflow.zip" --activate
 wp plugin is-active awardflow
 wp eval 'if ( ! class_exists( "AwardFlow\Plugin" ) ) { WP_CLI::error( "AwardFlow did not boot." ); }'
+
+# Activation created the tables and roles.
+wp eval '
+	global $wpdb;
+	foreach ( array( "entries", "criteria", "assignments", "scores", "audit_log" ) as $table ) {
+		if ( ! $wpdb->get_var( $wpdb->prepare( "SHOW TABLES LIKE %s", $wpdb->prefix . "awardflow_" . $table ) ) ) {
+			WP_CLI::error( "Activation did not create the $table table." );
+		}
+	}
+	if ( ! get_role( "awardflow_judge" ) || ! current_user_can( "awardflow_manage_awards" ) ) {
+		WP_CLI::error( "Activation did not set up roles and capabilities." );
+	}
+	WP_CLI::success( "Activation created the tables, roles and capabilities." );
+' --user=admin
+
+# With "delete data on uninstall" on, deleting the plugin removes everything.
+wp option update awardflow_settings '{"delete_data_on_uninstall":true}' --format=json
 wp plugin deactivate awardflow
 wp plugin uninstall awardflow
+wp eval '
+	global $wpdb;
+	$left = $wpdb->get_col( $wpdb->prepare( "SHOW TABLES LIKE %s", $wpdb->esc_like( $wpdb->prefix . "awardflow_" ) . "%" ) );
+	if ( $left ) {
+		WP_CLI::error( "Uninstall left tables: " . implode( ", ", $left ) );
+	}
+	if ( get_role( "awardflow_judge" ) || get_role( "administrator" )->has_cap( "awardflow_manage_awards" ) || false !== get_option( "awardflow_db_version" ) ) {
+		WP_CLI::error( "Uninstall left roles, capabilities or options." );
+	}
+	WP_CLI::success( "Uninstall removed the tables, roles, capabilities and options." );
+'
 
 if [ -s "$site/debug.log" ]; then
 	echo "PHP reported problems:" >&2
