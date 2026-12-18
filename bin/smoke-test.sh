@@ -150,6 +150,19 @@ esac
 	{ echo "The scores were not stored as submitted." >&2; exit 1; }
 echo "Success: The judging screens load, and a judge can submit scores."
 
+# Results: the screen lists the entry, and the audit export streams the submitted score.
+status="$(curl -s -o "$site/results.html" -w '%{http_code}' -b "$jar" "$url/wp-admin/admin.php?page=awardflow-results&category=$category")"
+if [ "$status" != "200" ] || grep -q 'critical error' "$site/results.html" || ! grep -q 'Smoke Nominee' "$site/results.html"; then
+	echo "The results screen failed (HTTP $status)." >&2
+	exit 1
+fi
+export_url="$(grep -o 'admin-post\.php?action=awardflow_export_scores[^"]*' "$site/results.html" | head -n 1 | sed 's/&amp;/\&/g; s/&#038;/\&/g')"
+[ -n "$export_url" ] || { echo "The results screen has no scores export link." >&2; exit 1; }
+curl -s -D "$site/export-headers.txt" -o "$site/scores.csv" -b "$jar" "$url/wp-admin/$export_url"
+grep -qi '^content-type: text/csv' "$site/export-headers.txt" || { echo "The scores export is not CSV." >&2; exit 1; }
+grep -q '"Smoke Nominee",[^,]*,Impact,8,10,' "$site/scores.csv" || { echo "The scores export is missing the submitted score:" >&2; head -n 3 "$site/scores.csv" >&2; exit 1; }
+echo "Success: The results screen loads, and the scores export streams CSV."
+
 kill "$server"
 server=""
 
