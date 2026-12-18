@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace AwardFlow\Install;
 
 use AwardFlow\PostTypes\PostType;
+use AwardFlow\Settings;
 use wpdb;
 
 /**
@@ -17,7 +18,7 @@ use wpdb;
  */
 final class Uninstaller {
 
-	public const SETTINGS_OPTION = 'awardflow_settings';
+	public const SETTINGS_OPTION = Settings::OPTION;
 
 	/**
 	 * Every option the plugin stores. Add new options here.
